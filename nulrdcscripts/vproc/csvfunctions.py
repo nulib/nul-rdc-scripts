@@ -8,7 +8,7 @@ from nulrdcscripts.vproc import helpers
 def import_csv(csvInventory):
     csvDict = {}
     try:
-        with open(csvInventory, encoding="utf-8") as f:
+        with open(csvInventory, encoding="utf-8-sig") as f:
             # skip through annoying lines at beginning
             while True:
                 # save spot
@@ -29,13 +29,11 @@ def import_csv(csvInventory):
             video_fieldnames_list = [
                 ["filename"],
                 ["work_accession_number"],
-                ["box/folder alma number", "Box/Folder\nAlma number"],
                 ["barcode"],
                 ["description", "inventory_title"],
                 ["date created"],
                 ["container markings"],
                 ["condition notes"],
-                ["call number"],
                 ["format"],
                 ["date digitized"],
                 ["digitizer"],
@@ -45,6 +43,18 @@ def import_csv(csvInventory):
                 ["sound"],
                 ["video standard", "Region"],
                 ["capture notes"],
+            ]
+            # optional fields: present in only some inventory versions
+            # old style: box/folder alma number, call number
+            # new style: archivesspace_id, box number, item number, label
+            optional_fieldnames_list = [
+                ["box/folder alma number", "Box/Folder\nAlma number"],
+                ["call number"],
+                ["archivesspace_id"],
+                ["box number"],
+                ["item number"],
+                ["label"],
+                ["duration"],
             ]
             # dictionary of fieldnames found in the inventory file,
             # keyed by our current standard fieldnames
@@ -72,12 +82,21 @@ def import_csv(csvInventory):
                 if not field[0] in fieldnames:
                     missing_fieldnames.append(field[0])
 
+            optional_fieldnames = {}
+            for field in optional_fieldnames_list:
+                for field_option in field:
+                    for reader_field in reader.fieldnames:
+                        if field_option.lower() in reader_field.lower():
+                            optional_fieldnames.update({field[0]: reader_field})
+                            break
+                    if field[0] in optional_fieldnames:
+                        break
+
             if not missing_fieldnames:
                 for row in reader:
                     # index field using dictionary of found fieldnames
                     name = row[fieldnames["filename"]]
                     id1 = row[fieldnames["work_accession_number"]]
-                    id2 = row[fieldnames["box/folder alma number"]]
                     id3 = row[fieldnames["barcode"]]
                     description = row[fieldnames["description"]]
                     date_created = row[fieldnames["date created"]]
@@ -103,7 +122,6 @@ def import_csv(csvInventory):
                     coding_history = []
                     csvData = {
                         "accession number/call number": id1,
-                        "box/folder alma number": id2,
                         "barcode": id3,
                         "description": description,
                         "date created": date_created,
@@ -120,6 +138,9 @@ def import_csv(csvInventory):
                         "tape brand": tapeBrand,
                         "vtr": vTR,
                     }
+                    # add optional fields only if the inventory has them
+                    for key, column in optional_fieldnames.items():
+                        csvData[key] = row[column]
                     csvDict.update({name: csvData})
             elif not "File name" in missing_fieldnames:
                 print(
